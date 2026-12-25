@@ -6,11 +6,14 @@ if (!API_KEY) {
 }
 
 // ===== 2. MODELS =====
-const MODELS = ["gemini-3.5-flash-lite", "gemini-flash-latest"];
+const MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-flash-latest"];
 const chat = document.getElementById('chat');
 const input = document.getElementById('msg');
 const micBtn = document.getElementById('mic');
 const sendBtn = document.getElementById('send');
+
+// యూజర్ ఏ భాషలో అడిగితే ఆ భాషలోనే జవాబు
+const SYSTEM_PROMPT = "You are J.A.R.V.I.S, a helpful assistant. Always reply in the same language the user used. If the user writes or speaks in English, reply in English. If the user uses Telugu, reply in simple spoken Telugu using Telugu script. Keep answers short and clear. Do not use markdown, bullets or symbols.";
 
 // ===== 3. GEMINI BRAIN =====
 async function callGemini(p) {
@@ -23,9 +26,7 @@ async function callGemini(p) {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            systemInstruction: {
-              parts: [{ text: "You are J.A.R.V.I.S, a helpful assistant. Always reply in Telugu using Telugu script. Keep replies short and simple." }]
-            },
+            systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
             contents: [{ parts: [{ text: p }] }]
           })
         });
@@ -62,13 +63,27 @@ function sendText() {
 sendBtn.onclick = sendText;
 input.onkeydown = (e) => { if (e.key === 'Enter') sendText(); };
 
-// ===== 5. SPEECH RECOGNITION (తెలుగు) =====
+// ===== 5. SPEECH RECOGNITION (తెలుగు + English) =====
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (SR) {
   const rec = new SR();
-  rec.lang = 'te-IN';
+  let micLang = 'te-IN';
   let listening = false;
+  rec.lang = micLang;
+
   micBtn.onclick = () => { listening ? rec.stop() : rec.start(); };
+
+  // మైక్ బటన్ ఎక్కువసేపు నొక్కితే భాష మారుతుంది
+  let pressTimer;
+  micBtn.addEventListener('touchstart', () => {
+    pressTimer = setTimeout(() => {
+      micLang = (micLang === 'te-IN') ? 'en-IN' : 'te-IN';
+      rec.lang = micLang;
+      alert('Mic language: ' + (micLang === 'te-IN' ? 'Telugu' : 'English'));
+    }, 800);
+  });
+  micBtn.addEventListener('touchend', () => clearTimeout(pressTimer));
+
   rec.onstart = () => { listening = true; micBtn.innerText = '🔴'; };
   rec.onend = () => { listening = false; micBtn.innerText = '🎤'; };
   rec.onerror = (e) => alert('Mic error: ' + e.error);
@@ -80,7 +95,7 @@ if (SR) {
   micBtn.onclick = () => alert('Voice input కోసం Chrome వాడండి.');
 }
 
-// ===== 6. TEXT-TO-SPEECH (తెలుగు) =====
+// ===== 6. TEXT-TO-SPEECH =====
 let voices = [];
 function loadVoices() { voices = speechSynthesis.getVoices(); }
 if (window.speechSynthesis) {
@@ -91,12 +106,21 @@ if (window.speechSynthesis) {
 function speak(t) {
   if (!window.speechSynthesis) return;
   speechSynthesis.cancel();
+  const isTelugu = /[\u0C00-\u0C7F]/.test(t);
   const u = new SpeechSynthesisUtterance(t);
-  u.lang = 'te-IN';
   u.rate = 1;
   u.pitch = 1;
-  const v = voices.find(v => v.lang === 'te-IN') || voices.find(v => v.lang.startsWith('te'));
-  if (v) u.voice = v;
+  if (isTelugu) {
+    u.lang = 'te-IN';
+    const v = voices.find(v => v.lang === 'te-IN') ||
+              voices.find(v => v.lang.startsWith('te'));
+    if (v) u.voice = v;
+  } else {
+    u.lang = 'en-IN';
+    const v = voices.find(v => v.lang === 'en-IN') ||
+              voices.find(v => v.lang.startsWith('en'));
+    if (v) u.voice = v;
+  }
   speechSynthesis.speak(u);
 }
 
