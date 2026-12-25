@@ -6,7 +6,7 @@ if (!API_KEY) {
 }
 
 // ===== 2. MODELS =====
-const MODELS = ["gemini-3.6-flash", "gemini-flash-latest"];
+const MODELS = ["gemini-3.5-flash-lite", "gemini-flash-latest"];
 const chat = document.getElementById('chat');
 const input = document.getElementById('msg');
 const micBtn = document.getElementById('mic');
@@ -22,13 +22,18 @@ async function callGemini(p) {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ contents: [{ parts: [{ text: p }] }] })
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: "You are J.A.R.V.I.S, a helpful assistant. Always reply in Telugu using Telugu script. Keep replies short and simple." }]
+            },
+            contents: [{ parts: [{ text: p }] }]
+          })
         });
       const data = await res.json();
       if (data.error) throw new Error(data.error.message);
       return data.candidates[0].content.parts[0].text;
     } catch (e) {
-      lastErr = e; // next model try
+      lastErr = e;
     }
   }
   if (/api key/i.test(lastErr.message)) localStorage.removeItem('jarvis_key');
@@ -57,11 +62,11 @@ function sendText() {
 sendBtn.onclick = sendText;
 input.onkeydown = (e) => { if (e.key === 'Enter') sendText(); };
 
-// ===== 5. SPEECH RECOGNITION =====
+// ===== 5. SPEECH RECOGNITION (తెలుగు) =====
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (SR) {
   const rec = new SR();
-  rec.lang = 'en-IN'; // Telugu కి 'te-IN'
+  rec.lang = 'te-IN';
   let listening = false;
   micBtn.onclick = () => { listening ? rec.stop() : rec.start(); };
   rec.onstart = () => { listening = true; micBtn.innerText = '🔴'; };
@@ -75,7 +80,7 @@ if (SR) {
   micBtn.onclick = () => alert('Voice input కోసం Chrome వాడండి.');
 }
 
-// ===== 6. TEXT-TO-SPEECH =====
+// ===== 6. TEXT-TO-SPEECH (తెలుగు) =====
 let voices = [];
 function loadVoices() { voices = speechSynthesis.getVoices(); }
 if (window.speechSynthesis) {
@@ -87,9 +92,10 @@ function speak(t) {
   if (!window.speechSynthesis) return;
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(t);
-  u.rate = 1.05;
-  u.pitch = 0.85;
-  const v = voices.find(v => v.lang.startsWith('en'));
+  u.lang = 'te-IN';
+  u.rate = 1;
+  u.pitch = 1;
+  const v = voices.find(v => v.lang === 'te-IN') || voices.find(v => v.lang.startsWith('te'));
   if (v) u.voice = v;
   speechSynthesis.speak(u);
 }
