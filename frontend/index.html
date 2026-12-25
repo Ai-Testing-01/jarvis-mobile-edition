@@ -24,8 +24,39 @@
   <div class="chat" id="chat"></div>
   <div class="input-area">
     <input id="msg" placeholder="Ask J.A.R.V.I.S..." autocomplete="off" enterkeyhint="send">
+    <button id="mic" type="button" aria-label="Voice input">🎤</button>
     <button id="send" type="button">SEND</button>
   </div>
   <script src="script.js"></script>
+  <script>
+  (function () {
+    const mic = document.getElementById('mic');
+    const msg = document.getElementById('msg');
+    const send = document.getElementById('send');
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (!SR) {
+      mic.onclick = () => alert('ఈ బ్రౌజర్‌లో వాయిస్ ఇన్‌పుట్ పని చేయదు. Chrome వాడండి.');
+      return;
+    }
+
+    const rec = new SR();
+    rec.lang = 'en-IN';   // తెలుగు కోసం 'te-IN'
+    rec.interimResults = false;
+    let listening = false;
+
+    mic.onclick = () => {
+      if (listening) rec.stop();
+      else rec.start();
+    };
+    rec.onstart = () => { listening = true; mic.textContent = '🔴'; };
+    rec.onend = () => { listening = false; mic.textContent = '🎤'; };
+    rec.onerror = (e) => alert('Mic error: ' + e.error);
+    rec.onresult = (e) => {
+      msg.value = e.results[0][0].transcript;
+      send.click();
+    };
+  })();
+  </script>
 </body>
 </html>
