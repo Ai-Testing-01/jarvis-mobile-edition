@@ -1,25 +1,26 @@
-// ===== 1. API KEY & MODELS =====
+// ===== 1. API KEY & SMART MODELS =====
 let API_KEY = localStorage.getItem('jarvis_key');
-function askKey() {
+if (!API_KEY) {
   API_KEY = prompt('Enter your Gemini API Key:');
-  if (API_KEY) localStorage.setItem('jarvis_key', API_KEY.trim());
+  if (API_KEY) localStorage.setItem('jarvis_key', API_KEY);
 }
-if (!API_KEY) askKey();
 
 const MODELS = ["gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-flash-latest"];
+const RETRY_REGEX = /high demand|temporar|quota|rate|unavailable|deprecated|not found|not supported/i;
 
-const SYSTEM_PROMPT = "You are J.A.R.V.I.S, a personal AI assistant. Always reply in simple, natural Telugu using Telugu script, even if the user writes in English. Keep replies short and clear. Use English only for technical words that have no common Telugu word.";
-
-// ===== 2. MEMORY =====
-let MEMORY = [];
-try { MEMORY = JSON.parse(localStorage.getItem('jarvis_memory') || '[]'); } catch (e) {}
+// ===== 2. MEMORY SYSTEM =====
+let MEMORY = JSON.parse(localStorage.getItem('jarvis_memory') || '[]');
 function saveMemory() {
   localStorage.setItem('jarvis_memory', JSON.stringify(MEMORY));
 }
 
-const $ = id => document.getElementById(id);
-const chat = $('chat'), input = $('msg'), micBtn = $('mic-btn');
-const clearBtn = $('clear-btn'), camBtn = $('cam-btn'), imgInput = $('img-input');
+const chat = document.getElementById('chat');
+const input = document.getElementById('msg');
+const micBtn = document.getElementById('mic-btn');
+const clearBtn = document.getElementById('clear-btn');
+const camBtn = document.getElementById('cam-btn');
+const imgInput = document.getElementById('img-input');
+const sendBtn = document.getElementById('send');
 
 function add(t, w) {
   const d = document.createElement('div');
@@ -29,64 +30,66 @@ function add(t, w) {
   chat.scrollTop = chat.scrollHeight;
   return d;
 }
-MEMORY.forEach(m => add((m.role === 'user' ? 'YOU: ' : 'J.A.R.V.I.S: ') + m.text,
-                        m.role === 'user' ? 'user' : 'ai'));
 
-// ===== 3. GEMINI =====
-async function generate(contents) {
-  if (!API_KEY) askKey();
-  if (!API_KEY) throw new Error('API key missing');
-  let lastErr;
+MEMORY.forEach(m => add((m.role === 'user' ? 'YOU: ' : 'J.A.R.V.I.S: ') + m.text, m.role === 'user' ? 'user' : 'ai'));
+
+// ===== 3. GEMINI CORE (shared by text and vision) =====
+async function requestGemini(contents) {
+  let lastErr = new Error('No model responded');
   for (const m of MODELS) {
     try {
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,
+        'https://generativelanguage.googleapis.com/v1beta/models/' + m + ':generateContent',
         {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": API_KEY.trim() },
-          body: JSON.stringify({
-            system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
-            contents
-          })
-        });
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': API_KEY
+          },
+          body: JSON.stringify({ contents: contents })
+        }
+      );
       const data = await res.json();
-      if (data.error) throw new Error(data.error.message);
-      const text = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('');
-      if (!text) throw new Error('Empty response');
+      if (data.error) {
+        lastErr = new Error(data.error.message);
+        if (RETRY_REGEX.test(data.error.message)) continue;
+        throw lastErr;
+      }
+      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!text) {
+        const reason = data.promptFeedback?.blockReason || data.candidates?.[0]?.finishReason || 'empty response';
+        lastErr = new Error('No reply: ' + reason);
+        continue;
+      }
       return text;
     } catch (e) {
       lastErr = e;
-      if (/api key/i.test(e.message)) {
-        localStorage.removeItem('jarvis_key');
-        API_KEY = null;
-        break;
-      }
     }
   }
   throw lastErr;
 }
 
-async function respond(contents, userText, waitText) {
-  const box = add('J.A.R.V.I.S: ' + waitText, 'ai');
-  try {
-    const reply = await generate(contents);
-    MEMORY.push({ role: 'user', text: userText }, { role: 'model', text: reply });
-    saveMemory();
-    box.innerText = 'J.A.R.V.I.S: ' + reply;
-    speak(reply);
-  } catch (e) {
-    box.innerText = 'J.A.R.V.I.S: లోపం - ' + e.message;
-  }
-  chat.scrollTop = chat.scrollHeight;
-}
-
-function askGemini(p) {
+async function callGemini(p) {
   const contents = MEMORY.slice(-12).map(m => ({ role: m.role, parts: [{ text: m.text }] }));
   contents.push({ role: 'user', parts: [{ text: p }] });
-  respond(contents, p, 'ఆలోచిస్తున్నాను...');
+  return requestGemini(contents);
 }
 
-// ===== 4. VISION =====
+async function askGemini(p) {
+  const bubble = add('J.A.R.V.I.S: Thinking...', 'ai');
+  try {
+    const reply = await callGemini(p);
+    MEMORY.push({ role: 'user', text: p });
+    MEMORY.push({ role: 'model', text: reply });
+    saveMemory();
+    bubble.innerText = 'J.A.R.V.I.S: ' + reply;
+    speak(reply);
+  } catch (e) {
+    bubble.innerText = 'J.A.R.V.I.S: ERROR - ' + e.message;
+  }
+}
+
+// ===== 4. VISION ENGINE (EYES) =====
 if (camBtn && imgInput) {
   camBtn.onclick = () => imgInput.click();
   imgInput.onchange = () => {
@@ -94,106 +97,97 @@ if (camBtn && imgInput) {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      const data = reader.result.split(',')[1];
-      const q = input.value.trim() || 'ఈ ఫోటోలో ఏముందో క్లుప్తంగా చెప్పు.';
+      const base64 = reader.result.split(',')[1];
+      const q = input.value.trim() || 'What do you see? Describe briefly.';
       add('YOU: [IMAGE] ' + q, 'user');
       input.value = '';
-      respond([{ role: 'user', parts: [{ text: q }, { inline_data: { mime_type: file.type, data } }] }],
-              '[IMAGE] ' + q, 'ఫోటో చూస్తున్నాను...');
       imgInput.value = '';
+      askVision(base64, file.type, q);
     };
     reader.readAsDataURL(file);
   };
 }
 
-// ===== 5. VOICE & UTILS =====
-function send(t) {
-  add('YOU: ' + t, 'user');
-  askGemini(t);
+async function askVision(base64, mime, q) {
+  const bubble = add('J.A.R.V.I.S: Analyzing image...', 'ai');
+  try {
+    const reply = await requestGemini([
+      { role: 'user', parts: [{ text: q }, { inline_data: { mime_type: mime, data: base64 } }] }
+    ]);
+    bubble.innerText = 'J.A.R.V.I.S: ' + reply;
+    speak(reply);
+  } catch (e) {
+    bubble.innerText = 'J.A.R.V.I.S: ERROR - ' + e.message;
+  }
 }
 
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const stateEl = $('state');
-function setState(t) { if (stateEl) stateEl.innerText = t; }
+// ===== 5. VOICE & UTILS =====
+const VOICE_LANG = 'te-IN'; // ఇంగ్లీష్ కావాలంటే 'en-US' పెట్టండి
 
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (SR && micBtn) {
   const rec = new SR();
-  rec.lang = 'te-IN';
-  rec.interimResults = false;
-  rec.maxAlternatives = 1;
-  rec.continuous = false;
+  rec.lang = VOICE_LANG;
   let listening = false;
 
-  rec.onstart = () => {
-    listening = true;
-    micBtn.classList.add('listening');
-    setState('వింటున్నాను... తెలుగులో చెప్పండి');
+  rec.onresult = (e) => {
+    const t = e.results[0][0].transcript;
+    add('YOU: ' + t, 'user');
+    askGemini(t);
   };
-  rec.onresult = e => {
-    const text = e.results[0][0].transcript;
-    if (text && text.trim()) send(text.trim());
-  };
-  rec.onerror = e => {
-    let msg = e.error;
-    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') msg = 'మైక్ అనుమతి ఇవ్వలేదు. బ్రౌజర్ సెట్టింగ్స్‌లో మైక్ Allow చెయ్యండి.';
-    else if (e.error === 'no-speech') msg = 'ఏమీ వినబడలేదు, మళ్ళీ ప్రయత్నించండి.';
-    else if (e.error === 'language-not-supported') msg = 'ఈ ఫోన్‌లో తెలుగు వాయిస్ సపోర్ట్ లేదు. Google వాయిస్ టైపింగ్‌లో తెలుగు డౌన్‌లోడ్ చెయ్యండి.';
-    else if (e.error === 'network') msg = 'ఇంటర్నెట్ సమస్య, మళ్ళీ ప్రయత్నించండి.';
-    add('SYSTEM: ' + msg, 'ai');
-  };
-  rec.onend = () => {
-    listening = false;
-    micBtn.classList.remove('listening');
-    setState('సిద్ధంగా ఉంది');
-  };
+  rec.onerror = () => { listening = false; micBtn.innerText = '🎙'; };
+  rec.onend = () => { listening = false; micBtn.innerText = '🎙'; };
+
   micBtn.onclick = () => {
     if (listening) { rec.stop(); return; }
-    speechSynthesis.cancel();
     try {
-      rec.lang = 'te-IN';
       rec.start();
+      listening = true;
+      micBtn.innerText = 'LISTENING...';
     } catch (e) {
-      add('SYSTEM: మైక్ ప్రారంభం కాలేదు - ' + e.message, 'ai');
+      listening = false;
     }
   };
-} else if (micBtn) {
-  micBtn.onclick = () => add('SYSTEM: ఈ బ్రౌజర్‌లో వాయిస్ ఇన్‌పుట్ లేదు. Chrome ఉపయోగించండి.', 'ai');
 }
 
 let voices = [];
 function loadVoices() { voices = speechSynthesis.getVoices(); }
-if (window.speechSynthesis) {
-  loadVoices();
-  speechSynthesis.onvoiceschanged = loadVoices;
-}
+loadVoices();
+speechSynthesis.onvoiceschanged = loadVoices;
 
 function speak(t) {
-  if (!window.speechSynthesis) return;
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(t);
-  const isTelugu = /[\u0C00-\u0C7F]/.test(t);
-  u.lang = isTelugu ? 'te-IN' : 'en-US';
-  u.rate = 1;
-  u.pitch = 1;
-  const v = voices.find(v => v.lang.replace('_', '-').startsWith(isTelugu ? 'te' : 'en'));
+  u.lang = VOICE_LANG;
+  u.rate = 1.05;
+  u.pitch = 0.85;
+  const base = VOICE_LANG.split('-')[0];
+  const v = voices.find(v => v.lang.startsWith(base));
   if (v) u.voice = v;
   speechSynthesis.speak(u);
 }
 
-function sendTyped() {
-  const t = input.value.trim();
-  if (!t) return;
-  input.value = '';
-  send(t);
+if (sendBtn) {
+  sendBtn.onclick = () => {
+    const t = input.value.trim();
+    if (!t) return;
+    add('YOU: ' + t, 'user');
+    input.value = '';
+    askGemini(t);
+  };
 }
-$('send').onclick = sendTyped;
-input.onkeydown = e => { if (e.key === 'Enter') sendTyped(); };
+
+if (input) {
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); sendBtn && sendBtn.click(); }
+  });
+}
 
 if (clearBtn) {
   clearBtn.onclick = () => {
     MEMORY = [];
     saveMemory();
     chat.innerHTML = '';
-    add('SYSTEM: మెమరీ క్లియర్ అయింది.', 'ai');
+    add('SYSTEM: Memory cleared.', 'ai');
   };
 }
