@@ -75,7 +75,7 @@ async function respond(contents, userText, waitText) {
     box.innerText = 'J.A.R.V.I.S: ' + reply;
     speak(reply);
   } catch (e) {
-    box.innerText = 'J.A.R.V.I.S: ERROR - ' + e.message;
+    box.innerText = 'J.A.R.V.I.S: లోపం - ' + e.message;
   }
   chat.scrollTop = chat.scrollHeight;
 }
@@ -113,15 +113,51 @@ function send(t) {
 }
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const stateEl = $('state');
+function setState(t) { if (stateEl) stateEl.innerText = t; }
+
 if (SR && micBtn) {
   const rec = new SR();
   rec.lang = 'te-IN';
-  rec.onresult = e => send(e.results[0][0].transcript);
-  rec.onerror = e => add('SYSTEM: Mic error - ' + e.error, 'ai');
-  rec.onend = () => { micBtn.innerText = '🎙️'; };
-  micBtn.onclick = () => {
-    try { rec.start(); micBtn.innerText = 'వింటున్నాను...'; } catch (e) {}
+  rec.interimResults = false;
+  rec.maxAlternatives = 1;
+  rec.continuous = false;
+  let listening = false;
+
+  rec.onstart = () => {
+    listening = true;
+    micBtn.classList.add('listening');
+    setState('వింటున్నాను... తెలుగులో చెప్పండి');
   };
+  rec.onresult = e => {
+    const text = e.results[0][0].transcript;
+    if (text && text.trim()) send(text.trim());
+  };
+  rec.onerror = e => {
+    let msg = e.error;
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') msg = 'మైక్ అనుమతి ఇవ్వలేదు. బ్రౌజర్ సెట్టింగ్స్‌లో మైక్ Allow చెయ్యండి.';
+    else if (e.error === 'no-speech') msg = 'ఏమీ వినబడలేదు, మళ్ళీ ప్రయత్నించండి.';
+    else if (e.error === 'language-not-supported') msg = 'ఈ ఫోన్‌లో తెలుగు వాయిస్ సపోర్ట్ లేదు. Google వాయిస్ టైపింగ్‌లో తెలుగు డౌన్‌లోడ్ చెయ్యండి.';
+    else if (e.error === 'network') msg = 'ఇంటర్నెట్ సమస్య, మళ్ళీ ప్రయత్నించండి.';
+    add('SYSTEM: ' + msg, 'ai');
+  };
+  rec.onend = () => {
+    listening = false;
+    micBtn.classList.remove('listening');
+    setState('సిద్ధంగా ఉంది');
+  };
+  micBtn.onclick = () => {
+    if (listening) { rec.stop(); return; }
+    speechSynthesis.cancel();
+    try {
+      rec.lang = 'te-IN';
+      rec.start();
+    } catch (e) {
+      add('SYSTEM: మైక్ ప్రారంభం కాలేదు - ' + e.message, 'ai');
+    }
+  };
+} else if (micBtn) {
+  micBtn.onclick = () => add('SYSTEM: ఈ బ్రౌజర్‌లో వాయిస్ ఇన్‌పుట్ లేదు. Chrome ఉపయోగించండి.', 'ai');
 }
 
 let voices = [];
