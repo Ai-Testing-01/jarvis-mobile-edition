@@ -8,6 +8,8 @@ if (!API_KEY) askKey();
 
 const MODELS = ["gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-flash-latest"];
 
+const SYSTEM_PROMPT = "You are J.A.R.V.I.S, a personal AI assistant. Always reply in simple, natural Telugu using Telugu script, even if the user writes in English. Keep replies short and clear. Use English only for technical words that have no common Telugu word.";
+
 // ===== 2. MEMORY =====
 let MEMORY = [];
 try { MEMORY = JSON.parse(localStorage.getItem('jarvis_memory') || '[]'); } catch (e) {}
@@ -42,7 +44,10 @@ async function generate(contents) {
         {
           method: "POST",
           headers: { "Content-Type": "application/json", "x-goog-api-key": API_KEY.trim() },
-          body: JSON.stringify({ contents })
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
+            contents
+          })
         });
       const data = await res.json();
       if (data.error) throw new Error(data.error.message);
@@ -78,7 +83,7 @@ async function respond(contents, userText, waitText) {
 function askGemini(p) {
   const contents = MEMORY.slice(-12).map(m => ({ role: m.role, parts: [{ text: m.text }] }));
   contents.push({ role: 'user', parts: [{ text: p }] });
-  respond(contents, p, 'Thinking...');
+  respond(contents, p, 'ఆలోచిస్తున్నాను...');
 }
 
 // ===== 4. VISION =====
@@ -90,11 +95,11 @@ if (camBtn && imgInput) {
     const reader = new FileReader();
     reader.onload = () => {
       const data = reader.result.split(',')[1];
-      const q = input.value.trim() || 'What do you see? Describe briefly.';
+      const q = input.value.trim() || 'ఈ ఫోటోలో ఏముందో క్లుప్తంగా చెప్పు.';
       add('YOU: [IMAGE] ' + q, 'user');
       input.value = '';
       respond([{ role: 'user', parts: [{ text: q }, { inline_data: { mime_type: file.type, data } }] }],
-              '[IMAGE] ' + q, 'Analyzing image...');
+              '[IMAGE] ' + q, 'ఫోటో చూస్తున్నాను...');
       imgInput.value = '';
     };
     reader.readAsDataURL(file);
@@ -110,22 +115,31 @@ function send(t) {
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (SR && micBtn) {
   const rec = new SR();
-  rec.lang = 'en-US';
+  rec.lang = 'te-IN';
   rec.onresult = e => send(e.results[0][0].transcript);
   rec.onerror = e => add('SYSTEM: Mic error - ' + e.error, 'ai');
   rec.onend = () => { micBtn.innerText = '🎙️'; };
   micBtn.onclick = () => {
-    try { rec.start(); micBtn.innerText = 'LISTENING...'; } catch (e) {}
+    try { rec.start(); micBtn.innerText = 'వింటున్నాను...'; } catch (e) {}
   };
+}
+
+let voices = [];
+function loadVoices() { voices = speechSynthesis.getVoices(); }
+if (window.speechSynthesis) {
+  loadVoices();
+  speechSynthesis.onvoiceschanged = loadVoices;
 }
 
 function speak(t) {
   if (!window.speechSynthesis) return;
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(t);
-  u.rate = 1.05;
-  u.pitch = 0.85;
-  const v = speechSynthesis.getVoices().find(v => v.lang.startsWith('en'));
+  const isTelugu = /[\u0C00-\u0C7F]/.test(t);
+  u.lang = isTelugu ? 'te-IN' : 'en-US';
+  u.rate = 1;
+  u.pitch = 1;
+  const v = voices.find(v => v.lang.replace('_', '-').startsWith(isTelugu ? 'te' : 'en'));
   if (v) u.voice = v;
   speechSynthesis.speak(u);
 }
@@ -144,6 +158,6 @@ if (clearBtn) {
     MEMORY = [];
     saveMemory();
     chat.innerHTML = '';
-    add('SYSTEM: Memory cleared.', 'ai');
+    add('SYSTEM: మెమరీ క్లియర్ అయింది.', 'ai');
   };
 }
