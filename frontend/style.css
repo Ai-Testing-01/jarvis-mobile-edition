@@ -1,50 +1,30 @@
-@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@700&family=Noto+Sans+Telugu:wght@400;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap');
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Orbitron',sans-serif}
+body{background:#000;color:#0ff;padding:20px;overflow-x:hidden}
+header{text-align:center}
+header h1{letter-spacing:6px;text-shadow:0 0 12px #0ff}
+header p{font-size:10px;letter-spacing:4px;opacity:.6}
+.core{position:relative;width:160px;height:160px;margin:25px auto}
+.ring{position:absolute;border:2px solid #0ff;border-radius:50%;box-shadow:0 0 15px #0ff}
+.r1{inset:0;border-top-color:transparent;animation:spin 3s linear infinite}
+.r2{inset:20px;border-bottom-color:transparent;animation:spin 2s linear infinite reverse}
+.center{position:absolute;inset:50px;background:#0ff;border-radius:50%;box-shadow:0 0 30px #0ff;animation:pulse 1.5s infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{50%{opacity:.4}}
+.core-text{text-align:center;font-size:11px;letter-spacing:3px}
+.status{border:1px solid rgba(0,255,255,.3);background:rgba(0,255,255,.05);padding:12px;margin:20px 0}
+.status h2{font-size:12px;letter-spacing:2px;margin-bottom:8px}
+.row{display:flex;justify-content:space-between;gap:8px;font-size:11px;margin:6px 0}
+.on{color:#0f0}.off{color:#f00}
+.chat{border:1px solid rgba(0,255,255,.3);height:150px;overflow-y:auto;padding:10px;font-size:12px}
+.msg{margin:6px 0;padding:6px;border-left:2px solid #0ff;background:rgba(0,255,255,.08)}
+.msg.user{border-left-color:#fff}
+.input-area{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+input{flex:1 1 220px;min-width:0;background:#000;border:1px solid #0ff;color:#0ff;padding:10px}
+button{background:#0ff;color:#000;border:none;padding:10px 16px;font-weight:bold;white-space:nowrap}
+@media(max-width:600px){body{padding:12px}.input-area input{flex:1 1 100%;width:100%}.input-area button{flex:1 1 auto;padding:10px 9px;font-size:10px}.row{font-size:10px}}
 
-* { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Noto Sans Telugu', 'Gautami', 'Nirmala UI', sans-serif; }
-html, body { height: 100%; }
-body { background: #000; color: #0ff; overflow: hidden; }
-
-/* మొత్తం పేజీ ఒక స్క్రీన్‌లోనే ఉంటుంది, స్క్రోల్ లేదు */
-.app {
-  height: 100vh;
-  height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  padding: 12px;
-  padding-bottom: max(12px, env(safe-area-inset-bottom));
-  gap: 10px;
-  max-width: 800px;
-  margin: 0 auto;
-}
-
-header { text-align: center; flex: 0 0 auto; }
-header h1 { font-family: 'Orbitron', sans-serif; font-size: 22px; letter-spacing: 6px; text-shadow: 0 0 12px #0ff; }
-.sub { font-size: 12px; opacity: .8; margin-top: 4px; display: flex; align-items: center; justify-content: center; gap: 6px; }
-.dot { width: 8px; height: 8px; border-radius: 50%; background: #0f0; box-shadow: 0 0 8px #0f0; animation: pulse 1.5s infinite; }
-@keyframes pulse { 50% { opacity: .3; } }
-
-/* చాట్ మిగిలిన స్థలం అంతా తీసుకుంటుంది, లోపల మాత్రమే స్క్రోల్ అవుతుంది */
-.chat {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  border: 1px solid rgba(0,255,255,.3);
-  padding: 10px;
-  font-size: 15px;
-  -webkit-overflow-scrolling: touch;
-}
-.msg { margin: 6px 0; padding: 8px; border-left: 2px solid #0ff; background: rgba(0,255,255,.08);
-  white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
-.msg.user { border-left-color: #fff; }
-
-/* ఇన్‌పుట్ బార్ ఎప్పుడూ కింద కనబడుతుంది */
-.input-area { flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px; }
-input[type="text"] { width: 100%; background: #000; border: 1px solid #0ff;
-  color: #0ff; padding: 12px; font-size: 16px; }
-input:focus { outline: none; box-shadow: 0 0 10px #0ff; }
-.btns { display: flex; gap: 8px; }
-button { flex: 1 1 0; background: #0ff; color: #000; border: none; padding: 12px 6px;
-  font-weight: 600; font-size: 15px; cursor: pointer; white-space: nowrap; }
-button#send { flex: 2 1 0; }
-button:active { opacity: .6; }
-button.listening { background: #f33; color: #fff; }
+/* ===== Buttons row fix: input on top, 4 buttons below in one row ===== */
+.input-area{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.input-area #msg{grid-column:1 / -1;width:100%}
+.input-area button{width:100%;padding:10px 6px;font-size:11px}
