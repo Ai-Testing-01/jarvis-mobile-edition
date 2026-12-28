@@ -1,26 +1,23 @@
-// ===== 1. API KEY & SMART MODELS =====
+// ===== 1. API KEY & MODELS =====
 let API_KEY = localStorage.getItem('jarvis_key');
-if (!API_KEY) {
+function askKey() {
   API_KEY = prompt('Enter your Gemini API Key:');
-  if (API_KEY) localStorage.setItem('jarvis_key', API_KEY);
+  if (API_KEY) localStorage.setItem('jarvis_key', API_KEY.trim());
 }
+if (!API_KEY) askKey();
 
 const MODELS = ["gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-flash-latest"];
-const RETRY_REGEX = /high demand|temporar|quota|rate|unavailable|deprecated|not found|not supported/i;
 
-// ===== 2. MEMORY SYSTEM =====
-let MEMORY = JSON.parse(localStorage.getItem('jarvis_memory') || '[]');
+// ===== 2. MEMORY =====
+let MEMORY = [];
+try { MEMORY = JSON.parse(localStorage.getItem('jarvis_memory') || '[]'); } catch (e) {}
 function saveMemory() {
   localStorage.setItem('jarvis_memory', JSON.stringify(MEMORY));
 }
 
-const chat = document.getElementById('chat');
-const input = document.getElementById('msg');
-const micBtn = document.getElementById('mic-btn');
-const clearBtn = document.getElementById('clear-btn');
-const camBtn = document.getElementById('cam-btn');
-const imgInput = document.getElementById('img-input');
-const sendBtn = document.getElementById('send');
+const $ = id => document.getElementById(id);
+const chat = $('chat'), input = $('msg'), micBtn = $('mic-btn');
+const clearBtn = $('clear-btn'), camBtn = $('cam-btn'), imgInput = $('img-input');
 
 function add(t, w) {
   const d = document.createElement('div');
@@ -30,66 +27,61 @@ function add(t, w) {
   chat.scrollTop = chat.scrollHeight;
   return d;
 }
+MEMORY.forEach(m => add((m.role === 'user' ? 'YOU: ' : 'J.A.R.V.I.S: ') + m.text,
+                        m.role === 'user' ? 'user' : 'ai'));
 
-MEMORY.forEach(m => add((m.role === 'user' ? 'YOU: ' : 'J.A.R.V.I.S: ') + m.text, m.role === 'user' ? 'user' : 'ai'));
-
-// ===== 3. GEMINI CORE (shared by text and vision) =====
-async function requestGemini(contents) {
-  let lastErr = new Error('No model responded');
+// ===== 3. GEMINI =====
+async function generate(contents) {
+  if (!API_KEY) askKey();
+  if (!API_KEY) throw new Error('API key missing');
+  let lastErr;
   for (const m of MODELS) {
     try {
       const res = await fetch(
-        'https://generativelanguage.googleapis.com/v1beta/models/' + m + ':generateContent',
+        `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,
         {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': API_KEY
-          },
-          body: JSON.stringify({ contents: contents })
-        }
-      );
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": API_KEY.trim() },
+          body: JSON.stringify({ contents })
+        });
       const data = await res.json();
-      if (data.error) {
-        lastErr = new Error(data.error.message);
-        if (RETRY_REGEX.test(data.error.message)) continue;
-        throw lastErr;
-      }
-      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!text) {
-        const reason = data.promptFeedback?.blockReason || data.candidates?.[0]?.finishReason || 'empty response';
-        lastErr = new Error('No reply: ' + reason);
-        continue;
-      }
+      if (data.error) throw new Error(data.error.message);
+      const text = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('');
+      if (!text) throw new Error('Empty response');
       return text;
     } catch (e) {
       lastErr = e;
+      if (/api key/i.test(e.message)) {
+        localStorage.removeItem('jarvis_key');
+        API_KEY = null;
+        break;
+      }
     }
   }
   throw lastErr;
 }
 
-async function callGemini(p) {
-  const contents = MEMORY.slice(-12).map(m => ({ role: m.role, parts: [{ text: m.text }] }));
-  contents.push({ role: 'user', parts: [{ text: p }] });
-  return requestGemini(contents);
-}
-
-async function askGemini(p) {
-  const bubble = add('J.A.R.V.I.S: Thinking...', 'ai');
+async function respond(contents, userText, waitText) {
+  const box = add('J.A.R.V.I.S: ' + waitText, 'ai');
   try {
-    const reply = await callGemini(p);
-    MEMORY.push({ role: 'user', text: p });
-    MEMORY.push({ role: 'model', text: reply });
+    const reply = await generate(contents);
+    MEMORY.push({ role: 'user', text: userText }, { role: 'model', text: reply });
     saveMemory();
-    bubble.innerText = 'J.A.R.V.I.S: ' + reply;
+    box.innerText = 'J.A.R.V.I.S: ' + reply;
     speak(reply);
   } catch (e) {
-    bubble.innerText = 'J.A.R.V.I.S: ERROR - ' + e.message;
+    box.innerText = 'J.A.R.V.I.S: ERROR - ' + e.message;
   }
+  chat.scrollTop = chat.scrollHeight;
 }
 
-// ===== 4. VISION ENGINE (EYES) =====
+function askGemini(p) {
+  const contents = MEMORY.slice(-12).map(m => ({ role: m.role, parts: [{ text: m.text }] }));
+  contents.push({ role: 'user', parts: [{ text: p }] });
+  respond(contents, p, 'Thinking...');
+}
+
+// ===== 4. VISION =====
 if (camBtn && imgInput) {
   camBtn.onclick = () => imgInput.click();
   imgInput.onchange = () => {
@@ -97,91 +89,55 @@ if (camBtn && imgInput) {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      const base64 = reader.result.split(',')[1];
+      const data = reader.result.split(',')[1];
       const q = input.value.trim() || 'What do you see? Describe briefly.';
       add('YOU: [IMAGE] ' + q, 'user');
       input.value = '';
+      respond([{ role: 'user', parts: [{ text: q }, { inline_data: { mime_type: file.type, data } }] }],
+              '[IMAGE] ' + q, 'Analyzing image...');
       imgInput.value = '';
-      askVision(base64, file.type, q);
     };
     reader.readAsDataURL(file);
   };
 }
 
-async function askVision(base64, mime, q) {
-  const bubble = add('J.A.R.V.I.S: Analyzing image...', 'ai');
-  try {
-    const reply = await requestGemini([
-      { role: 'user', parts: [{ text: q }, { inline_data: { mime_type: mime, data: base64 } }] }
-    ]);
-    bubble.innerText = 'J.A.R.V.I.S: ' + reply;
-    speak(reply);
-  } catch (e) {
-    bubble.innerText = 'J.A.R.V.I.S: ERROR - ' + e.message;
-  }
-}
-
 // ===== 5. VOICE & UTILS =====
-const VOICE_LANG = 'te-IN'; // ఇంగ్లీష్ కావాలంటే 'en-US' పెట్టండి
+function send(t) {
+  add('YOU: ' + t, 'user');
+  askGemini(t);
+}
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (SR && micBtn) {
   const rec = new SR();
-  rec.lang = VOICE_LANG;
-  let listening = false;
-
-  rec.onresult = (e) => {
-    const t = e.results[0][0].transcript;
-    add('YOU: ' + t, 'user');
-    askGemini(t);
-  };
-  rec.onerror = () => { listening = false; micBtn.innerText = '🎙'; };
-  rec.onend = () => { listening = false; micBtn.innerText = '🎙'; };
-
+  rec.lang = 'en-US';
+  rec.onresult = e => send(e.results[0][0].transcript);
+  rec.onerror = e => add('SYSTEM: Mic error - ' + e.error, 'ai');
+  rec.onend = () => { micBtn.innerText = '🎙️'; };
   micBtn.onclick = () => {
-    if (listening) { rec.stop(); return; }
-    try {
-      rec.start();
-      listening = true;
-      micBtn.innerText = 'LISTENING...';
-    } catch (e) {
-      listening = false;
-    }
+    try { rec.start(); micBtn.innerText = 'LISTENING...'; } catch (e) {}
   };
 }
 
-let voices = [];
-function loadVoices() { voices = speechSynthesis.getVoices(); }
-loadVoices();
-speechSynthesis.onvoiceschanged = loadVoices;
-
 function speak(t) {
+  if (!window.speechSynthesis) return;
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(t);
-  u.lang = VOICE_LANG;
   u.rate = 1.05;
   u.pitch = 0.85;
-  const base = VOICE_LANG.split('-')[0];
-  const v = voices.find(v => v.lang.startsWith(base));
+  const v = speechSynthesis.getVoices().find(v => v.lang.startsWith('en'));
   if (v) u.voice = v;
   speechSynthesis.speak(u);
 }
 
-if (sendBtn) {
-  sendBtn.onclick = () => {
-    const t = input.value.trim();
-    if (!t) return;
-    add('YOU: ' + t, 'user');
-    input.value = '';
-    askGemini(t);
-  };
+function sendTyped() {
+  const t = input.value.trim();
+  if (!t) return;
+  input.value = '';
+  send(t);
 }
-
-if (input) {
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); sendBtn && sendBtn.click(); }
-  });
-}
+$('send').onclick = sendTyped;
+input.onkeydown = e => { if (e.key === 'Enter') sendTyped(); };
 
 if (clearBtn) {
   clearBtn.onclick = () => {
