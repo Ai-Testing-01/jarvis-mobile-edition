@@ -1,41 +1,33 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="te">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>J.A.R.V.I.S</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header>
-    <h1>J.A.R.V.I.S</h1>
-    <p>PERSONAL AI ASSISTANT</p>
-  </header>
+  <div class="app">
+    <header>
+      <h1>J.A.R.V.I.S</h1>
+      <div class="sub">
+        <span class="dot"></span>
+        <span id="state">సిద్ధంగా ఉంది</span>
+      </div>
+    </header>
 
-  <div class="core">
-    <div class="ring r1"></div>
-    <div class="ring r2"></div>
-    <div class="center"></div>
-  </div>
-  <p class="core-text">SYSTEM READY</p>
+    <div class="chat" id="chat"></div>
 
-  <div class="status">
-    <h2>SYSTEM DIAGNOSTICS</h2>
-    <div class="row"><span>AI ENGINE</span><b class="on">● OPERATIONAL</b></div>
-    <div class="row"><span>CONNECTION</span><b class="on">● ONLINE</b></div>
-    <div class="row"><span>VOICE INTERFACE</span><b class="on">● READY</b></div>
-    <div class="row"><span>LONG-TERM MEMORY</span><b class="on">● ACTIVE</b></div>
-  </div>
-
-  <div class="chat" id="chat"></div>
-
-  <div class="input-area">
-    <input id="msg" type="text" autocomplete="off" aria-label="Command" placeholder="Enter a command for J.A.R.V.I.S...">
-    <button id="send" type="button">EXECUTE</button>
-    <button id="mic-btn" type="button" aria-label="Activate voice input">🎙️</button>
-    <button id="cam-btn" type="button" aria-label="Analyze image">📷</button>
-    <button id="clear-btn" type="button">CLEAR MEMORY</button>
-    <input id="img-input" type="file" accept="image/*" style="display:none">
+    <div class="input-area">
+      <input id="msg" type="text" autocomplete="off" aria-label="Command" placeholder="ఇక్కడ టైప్ చెయ్యండి...">
+      <div class="btns">
+        <button id="send" type="button">SEND</button>
+        <button id="mic-btn" type="button" aria-label="Activate voice input">🎙️</button>
+        <button id="clear-btn" type="button" aria-label="Clear memory">🗑️</button>
+        <button id="cam-btn" type="button" aria-label="Analyze image">📷</button>
+      </div>
+      <input type="file" id="img-input" accept="image/*" capture="environment" style="display:none">
+    </div>
   </div>
 
   <script src="script.js"></script>
