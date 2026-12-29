@@ -6,6 +6,9 @@ if (!API_KEY) {
 }
 const MODELS = ["gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-flash-latest"];
 
+// Always answer in Telugu, even when the question is in English
+const SYSTEM_PROMPT = "You are J.A.R.V.I.S, a personal AI assistant. The user may speak Telugu or English. Always reply only in Telugu (Telugu script), keep answers short and natural, and never reply in English.";
+
 // ===== 2. MEMORY SYSTEM =====
 let MEMORY = JSON.parse(localStorage.getItem('jarvis_memory') || '[]');
 function saveMemory() {
@@ -43,7 +46,10 @@ async function callGemini(p) {
                 {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ contents: contents })
+                    body: JSON.stringify({
+                        system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
+                        contents: contents
+                    })
                 }
             );
             const data = await res.json();
@@ -83,7 +89,7 @@ if (camBtn && imgInput) {
         const reader = new FileReader();
         reader.onload = () => {
             const base64 = reader.result.split(',')[1];
-            const q = input.value.trim() || 'What do you see? Describe briefly.';
+            const q = input.value.trim() || 'ఈ ఫోటోలో ఏముందో క్లుప్తంగా చెప్పు.';
             add('YOU: [IMAGE] ' + q, 'user');
             input.value = '';
             askVision(base64, file.type, q);
@@ -104,6 +110,7 @@ async function askVision(base64, mime, q) {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
+                        system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
                         contents: [{ parts: [{ text: q }, { inline_data: { mime_type: mime, data: base64 } }] }]
                     })
                 }
@@ -129,7 +136,8 @@ async function askVision(base64, mime, q) {
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (SR && micBtn) {
     const rec = new SR();
-    rec.lang = 'en-US';
+    // Telugu mic. Telugu speech is recognised; English words mixed in usually come through too.
+    rec.lang = 'te-IN';
     rec.onresult = (e) => {
         const t = e.results[0][0].transcript;
         add('YOU: ' + t, 'user');
@@ -153,9 +161,10 @@ speechSynthesis.onvoiceschanged = loadVoices;
 
 function speak(t) {
     const u = new SpeechSynthesisUtterance(t);
-    u.rate = 1.05;
-    u.pitch = 0.85;
-    const v = voices.find(v => v.lang.startsWith('en'));
+    u.lang = 'te-IN';
+    u.rate = 1;
+    u.pitch = 0.9;
+    const v = voices.find(v => v.lang.startsWith('te')) || voices.find(v => v.lang.startsWith('en'));
     if (v) u.voice = v;
     speechSynthesis.speak(u);
 }
